@@ -95,29 +95,46 @@ fn open_url_in_browser(url: &str) {
     }
 }
 
-fn asset_response(path: &str) -> Response<std::borrow::Cow<'static, [u8]>> {
-    let clean = path.trim_start_matches('/');
-    let (bytes, mime): (&'static [u8], &'static str) = match clean {
-        "" | "index.html" => (include_bytes!("../ui/index.html"), "text/html; charset=utf-8"),
-        "styles.css" => (include_bytes!("../ui/styles.css"), "text/css; charset=utf-8"),
-        "editor.js" => (include_bytes!("../ui/editor.js"), "application/javascript; charset=utf-8"),
-        "viewport.js" => (include_bytes!("../ui/viewport.js"), "application/javascript; charset=utf-8"),
-        "curriculum.js" => (include_bytes!("../ui/curriculum.js"), "application/javascript; charset=utf-8"),
-        "app.js" => (include_bytes!("../ui/app.js"), "application/javascript; charset=utf-8"),
-        _ => (b"Not Found", "text/plain; charset=utf-8"),
-    };
-
-    Response::builder()
-        .status(if mime.starts_with("text/plain") { 404 } else { 200 })
-        .header(CONTENT_TYPE, mime)
-        .body(std::borrow::Cow::Borrowed(bytes))
-        .unwrap()
+fn ok_resp(id: Value, result: Value) -> JsonRpcResponse {
+    JsonRpcResponse {
+        jsonrpc: "2.0",
+        id,
+        result: Some(result),
+        error: None,
+    }
 }
 
-fn main() -> wry::Result<()> {
-    if std::env::args().any(|a| a == "--mcp") {
-        mcp::run_stdio_server();
-        return Ok(());
+fn err_resp(id: Value, code: i32, message: &str) -> JsonRpcResponse {
+    JsonRpcResponse {
+        jsonrpc: "2.0",
+        id,
+        result: None,
+        error: Some(json!({ "code": code, "message": message })),
+    }
+}
+
+fn number_lines(code: &str) -> String {
+    code.lines()
+        .enumerate()
+        .map(|(i, line)| format!("{:>3} | {}", i + 1, line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn text_tool_result(text: String, is_error: bool) -> Value {
+    json!({
+        "content": [{ "type": "text", "text": text }],
+        "isError": is_error
+    })
+}
+
+fn handle_tool_call(name: &str, _args: &Value) -> Value {
+    let progress = storage::load_progress();
+    if !progress.settings.mcp_enabled {
+        return text_tool_result(
+            "MCP Live Context Sharing is currently disabled in UnityQuest. Ask the user to open UnityQuest -> 'MCP' and enable Live Context Sharing.".to_string(),
+            true,
+        );
     }
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
