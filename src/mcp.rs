@@ -1,4 +1,4 @@
-use crate::storage;
+use crate::{mcp_agents, storage};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
@@ -60,7 +60,7 @@ fn handle_tool_call(name: &str, _args: &Value) -> Value {
     let progress = storage::load_progress();
     if !progress.settings.mcp_enabled {
         return text_tool_result(
-            "MCP Live Context Sharing is currently disabled in UnityQuest. Ask the user to open UnityQuest -> '🤖 MCP' and enable Live Context Sharing.".to_string(),
+            "MCP Live Context Sharing is currently disabled in UnityQuest. Ask the user to open UnityQuest -> 'MCP' and enable Live Context Sharing.".to_string(),
             true,
         );
     }
@@ -80,17 +80,17 @@ fn handle_tool_call(name: &str, _args: &Value) -> Value {
             };
             let summary = format!(
                 "# UnityQuest Live Learning Context\n\
-                - **View:** {view}\n\
-                - **Module:** {mod_title}\n\
-                - **Lesson:** {num} {les_title} (`{les_id}`)\n\
-                - **Practice:** {prac_title}\n\
-                - **File:** `{filename}` (mode: `{mode}`)\n\
-                - **Progress:** {done_prac}/32 labs passed, {xp} XP\n\n\
-                ## Lesson Theory Summary\n{theory}\n\n\
-                ## Practice Goal\n{prac_desc}\n\n\
-                ## Learner's Current C# Code\n```csharp\n{code}\n```\n\n\
-                ## Latest Run Result\n```json\n{run}\n```\n\n\
-                ## Available Hints\n{hints}",
+                 - **View:** {view}\n\
+                 - **Module:** {mod_title}\n\
+                 - **Lesson:** {num} {les_title} (`{les_id}`)\n\
+                 - **Practice:** {prac_title}\n\
+                 - **File:** `{filename}` (mode: `{mode}`)\n\
+                 - **Progress:** {done_prac}/32 labs passed, {xp} XP\n\n\
+                 ## Lesson Theory Summary\n{theory}\n\n\
+                 ## Practice Goal\n{prac_desc}\n\n\
+                 ## Learner's Current C# Code\n```csharp\n{code}\n```\n\n\
+                 ## Latest Run Result\n```json\n{run}\n```\n\n\
+                 ## Available Hints\n{hints}",
                 view = live.view,
                 mod_title = live.module_title,
                 num = live.lesson_number,
@@ -180,27 +180,33 @@ pub fn run_stdio_server() {
             continue;
         };
 
-        // Notifications have no id -> do not reply
         let Some(id) = req.id else {
             continue;
         };
 
         let resp = match req.method.as_str() {
-            "initialize" => ok_resp(
-                id,
-                json!({
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {
-                        "tools": { "listChanged": false },
-                        "resources": { "subscribe": false, "listChanged": false },
-                        "prompts": { "listChanged": false }
-                    },
-                    "serverInfo": {
-                        "name": "unityquest-mcp",
-                        "version": "0.1.0"
-                    }
-                }),
-            ),
+            "initialize" => {
+                if let Some(client) = req.params.get("clientInfo") {
+                    let cname = client.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                    let cver = client.get("version").and_then(|v| v.as_str()).unwrap_or("");
+                    mcp_agents::record_connected_client(cname, cver);
+                }
+                ok_resp(
+                    id,
+                    json!({
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": {
+                            "tools": { "listChanged": false },
+                            "resources": { "subscribe": false, "listChanged": false },
+                            "prompts": { "listChanged": false }
+                        },
+                        "serverInfo": {
+                            "name": "unityquest-mcp",
+                            "version": "0.1.0"
+                        }
+                    }),
+                )
+            }
             "ping" => ok_resp(id, json!({})),
             "tools/list" => ok_resp(
                 id,

@@ -1,4 +1,6 @@
 (function () {
+  const CREATOR_URL = "https://github.com/chaitanybuilds/UnityQuest";
+
   const sendIpc = (obj) => {
     if (window.ipc && typeof window.ipc.postMessage === "function") {
       window.ipc.postMessage(JSON.stringify(obj));
@@ -16,11 +18,14 @@
 
   let mcpInfo = {
     mcpBinaryPath: "unity_quest_mcp.exe",
+    mcpArgs: [],
     liveStatePath: "%APPDATA%\\UnityQuest\\live_state.json"
   };
+  let mcpAgents = [];
   let lastRunSnapshot = null;
   let liveSyncTimer = null;
   let activeMcpClient = "claude_desktop";
+  let mcpToastTimer = null;
 
   let currentLesson = null;
   let hintIndex = 0;
@@ -34,6 +39,14 @@
     for (const les of mod.lessons) {
       ALL_LESSONS.push({ ...les, moduleId: mod.id, moduleTitle: mod.title });
     }
+  }
+
+  function escapeHtml(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   function playTone(type) {
@@ -80,7 +93,6 @@
       ...progress.completed_lessons,
       ...progress.completed_practices
     ]).size;
-    // Count lessons where practice is passed
     const passed = progress.completed_practices.length;
     const pct = total > 0 ? Math.round((passed / total) * 100) : 0;
 
@@ -178,54 +190,147 @@
     if (pathEl) pathEl.textContent = `Live state: ${mcpInfo.liveStatePath}`;
   }
 
+  function showMcpToast(msg, isError = false) {
+    const toast = document.getElementById("mcp-toast");
+    if (!toast) return;
+    toast.textContent = msg;
+    toast.classList.toggle("err", !!isError);
+    toast.classList.remove("hidden");
+    clearTimeout(mcpToastTimer);
+    mcpToastTimer = setTimeout(() => toast.classList.add("hidden"), 4500);
+  }
+
+  function renderMcpAgents(agents) {
+    mcpAgents = Array.isArray(agents) ? agents : [];
+
+    const connectedCount = mcpAgents.filter(a => a.connected).length;
+    const configuredCount = mcpAgents.filter(a => a.configured).length;
+    const installedCount = mcpAgents.filter(a => a.installed).length;
+
+    const badge = document.getElementById("mcp-connected-count");
+    if (badge) {
+      badge.textContent = connectedCount > 0 ? `${connectedCount} live` : `${configuredCount}`;
+    }
+
+    const summaryEl = document.getElementById("mcp-summary-pills");
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        <span class="mcp-summary-pill">🟢 ${connectedCount} Live Connected</span>
+        <span class="mcp-summary-pill">🔵 ${configuredCount} Configured</span>
+        <span class="mcp-summary-pill">🟡 ${installedCount} Installed on PC</span>
+        <span class="mcp-summary-pill">Total Scanned: ${mcpAgents.length}</span>
+      `;
+    }
+
+    const grid = document.getElementById("mcp-agents-grid");
+    if (!grid) return;
+
+    const sorted = [...mcpAgents].sort((a, b) => {
+      const score = (x) => (x.connected ? 4 : x.configured ? 3 : x.installed ? 2 : 1);
+      return score(b) - score(a);
+    });
+
+    grid.innerHTML = sorted.map((a) => {
+      let pillClass = "missing";
+      let pillText = "Not Found";
+      let cardClass = "";
+      if (a.connected) {
+        pillClass = "connected";
+        pillText = "● Connected";
+        cardClass = "is-connected";
+      } else if (a.configured) {
+        pillClass = "configured";
+        pillText = "✓ Configured";
+        cardClass = "is-configured";
+      } else if (a.installed) {
+        pillClass = "detected";
+        pillText = "Detected";
+      }
+
+      const actionLabel = a.configured
+        ? "Re-Configure"
+        : `Auto-Configure (.${escapeHtml(a.format)})`;
+
+      return `
+        <div class="mcp-agent-card ${cardClass}">
+          <div class="mcp-agent-top">
+            <span class="mcp-agent-name">${escapeHtml(a.name)}</span>
+            <span class="mcp-pill ${pillClass}">${pillText}</span>
+          </div>
+          <div class="mcp-agent-path">${escapeHtml(a.configPath)}</div>
+          <div class="mcp-agent-actions">
+            <button type="button" class="btn btn-ghost btn-xs mcp-copy-btn" data-agent-id="${escapeHtml(a.id)}">
+              Copy ${escapeHtml(a.format).toUpperCase()}
+            </button>
+            <button type="button" class="btn btn-primary btn-xs mcp-autoconf-btn" data-agent-id="${escapeHtml(a.id)}">
+              ${actionLabel}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    grid.querySelectorAll(".mcp-copy-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const agent = mcpAgents.find(x => x.id === btn.dataset.agentId);
+        if (agent && navigator.clipboard) {
+          navigator.clipboard.writeText(agent.snippet);
+          showMcpToast(`Copied ${agent.name} (${agent.format.toUpperCase()}) snippet.`);
+        }
+      });
+    });
+
+    grid.querySelectorAll(".mcp-autoconf-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sendIpc({ type: "auto_configure_mcp_agent", agentId: btn.dataset.agentId });
+      });
+    });
+  }
+
   function renderMcpConfig(client) {
     activeMcpClient = client || activeMcpClient;
     const bin = mcpInfo.mcpBinaryPath || "unity_quest_mcp.exe";
+    const args = Array.isArray(mcpInfo.mcpArgs) ? mcpInfo.mcpArgs : [];
     const binToml = bin.replace(/\\/g, "\\\\");
+    const argsToml = args.map(a => `"${a.replace(/\\/g, "\\\\")}"`).join(", ");
     let hint = "";
     let text = "";
 
     if (activeMcpClient === "claude_desktop") {
       hint = "Add to %APPDATA%\\Claude\\claude_desktop_config.json";
       text = JSON.stringify({
-        mcpServers: {
-          unityquest: {
-            command: bin,
-            args: []
-          }
-        }
+        mcpServers: { unityquest: { command: bin, args } }
       }, null, 2);
     } else if (activeMcpClient === "claude_code") {
-      hint = "Run in terminal (or put in project .mcp.json)";
-      text = `claude mcp add unityquest -- "${bin}"`;
+      hint = "Run in terminal (or add to %USERPROFILE%\\.claude.json)";
+      text = args.length
+        ? `claude mcp add unityquest -- "${bin}" ${args.join(" ")}`
+        : `claude mcp add unityquest -- "${bin}"`;
     } else if (activeMcpClient === "antigravity") {
       hint = "Add to %USERPROFILE%\\.gemini\\antigravity\\mcp_config.json";
       text = JSON.stringify({
-        mcpServers: {
-          unityquest: {
-            command: bin,
-            args: []
-          }
-        }
+        mcpServers: { unityquest: { command: bin, args } }
       }, null, 2);
     } else if (activeMcpClient === "opencode") {
-      hint = "Add to opencode.json (or ~/.config/opencode/opencode.json)";
+      hint = "Add to %USERPROFILE%\\.config\\opencode\\opencode.json";
       text = JSON.stringify({
         mcp: {
           unityquest: {
             type: "local",
-            command: [bin],
+            command: [bin, ...args],
             enabled: true
           }
         }
       }, null, 2);
     } else if (activeMcpClient === "codex") {
       hint = "Add to %USERPROFILE%\\.codex\\config.toml";
-      text = `[mcp_servers.unityquest]\ncommand = "${binToml}"\nargs = []`;
+      text = `[mcp_servers.unityquest]\ncommand = "${binToml}"\nargs = [${argsToml}]`;
     }
 
-    document.getElementById("mcp-config-hint").textContent = hint;
-    document.getElementById("mcp-config-pre").textContent = text;
+    const hintEl = document.getElementById("mcp-config-hint");
+    const preEl = document.getElementById("mcp-config-pre");
+    if (hintEl) hintEl.textContent = hint;
+    if (preEl) preEl.textContent = text;
   }
 
   function showHome() {
@@ -502,7 +607,6 @@
     const consoleEl = document.getElementById("out-console");
     const bannerEl = document.getElementById("success-banner");
 
-    // Compiler errors or runtime error
     if (!res.compiled || res.runtimeError) {
       diagEl.innerHTML = "";
       diagEl.classList.remove("hidden");
@@ -529,7 +633,6 @@
       diagEl.classList.add("hidden");
     }
 
-    // Console logs
     const logs = res.logs || [];
     document.getElementById("console-badge").textContent = logs.length;
     consoleEl.innerHTML = "";
@@ -544,7 +647,6 @@
       }
     }
 
-    // Checks
     const checks = res.checks || [];
     const passCount = checks.filter(c => c.passed).length;
     document.getElementById("checks-badge").textContent = `${passCount}/${checks.length}`;
@@ -562,7 +664,6 @@
       checksEl.appendChild(row);
     }
 
-    // Play simulation
     if (res.frames && res.frames.length > 0) {
       viewport.playSimulation(res.frames, currentLesson.practice.sceneMode);
     }
@@ -596,6 +697,15 @@
     document.getElementById("engine-pill").title = status.detail || "";
   };
 
+  window.__onMcpAgents = function (agents) {
+    renderMcpAgents(agents);
+  };
+
+  window.__onMcpConfigured = function (res) {
+    if (res && res.agents) renderMcpAgents(res.agents);
+    if (res && res.message) showMcpToast(res.message, !res.ok);
+  };
+
   window.__onInit = function (data) {
     if (data.progress) {
       progress = {
@@ -606,6 +716,7 @@
     }
     if (data.engineStatus) window.__onEngineStatus(data.engineStatus);
     if (data.mcpInfo) mcpInfo = { ...mcpInfo, ...data.mcpInfo };
+    if (data.mcpAgents) renderMcpAgents(data.mcpAgents);
     applySettings();
     showHome();
   };
@@ -615,10 +726,6 @@
     applySettings();
     showHome();
   };
-
-  function escapeHtml(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
 
   function renderGlossary(query = "") {
     const list = document.getElementById("glossary-list");
@@ -632,6 +739,13 @@
         <div class="glossary-def">${g.def}</div>
       </div>
     `).join("") || `<div class="muted">No matching terms found.</div>`;
+  }
+
+  function openMcpModal() {
+    updateMcpStatusUi();
+    renderMcpConfig(activeMcpClient);
+    sendIpc({ type: "scan_mcp_agents" });
+    document.getElementById("modal-mcp").classList.remove("hidden");
   }
 
   function setupEvents() {
@@ -653,6 +767,12 @@
       document.getElementById("canvas-hud"),
       document.getElementById("sim-time-badge")
     );
+
+    const openCreatorRepo = () => sendIpc({ type: "open_external_url", url: CREATOR_URL });
+    const btnCreatorTop = document.getElementById("btn-creator-top");
+    const btnCreatorFooter = document.getElementById("btn-creator-footer");
+    if (btnCreatorTop) btnCreatorTop.addEventListener("click", openCreatorRepo);
+    if (btnCreatorFooter) btnCreatorFooter.addEventListener("click", openCreatorRepo);
 
     document.getElementById("btn-home").addEventListener("click", showHome);
     document.getElementById("btn-continue").addEventListener("click", () => {
@@ -697,7 +817,6 @@
       document.getElementById("code-input").focus();
     });
 
-    // Theory / Practice focus tabs for narrower screens
     document.querySelectorAll(".mode-tab").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".mode-tab").forEach(b => b.classList.remove("active"));
@@ -745,7 +864,6 @@
       syncLiveState();
     });
 
-    // Output tabs
     document.querySelectorAll(".out-tab").forEach(tab => {
       tab.addEventListener("click", () => {
         document.querySelectorAll(".out-tab").forEach(t => t.classList.remove("active"));
@@ -755,12 +873,19 @@
       });
     });
 
-    // Modals
-    document.getElementById("btn-mcp").addEventListener("click", () => {
-      updateMcpStatusUi();
-      renderMcpConfig(activeMcpClient);
-      document.getElementById("modal-mcp").classList.remove("hidden");
+    // MCP Modals & Actions
+    document.getElementById("btn-mcp").addEventListener("click", openMcpModal);
+    const btnHeroMcp = document.getElementById("btn-hero-mcp");
+    if (btnHeroMcp) btnHeroMcp.addEventListener("click", openMcpModal);
+
+    document.getElementById("btn-scan-mcp").addEventListener("click", () => {
+      sendIpc({ type: "scan_mcp_agents" });
+      showMcpToast("Refreshed AI agent scan.");
     });
+    document.getElementById("btn-autoconf-all").addEventListener("click", () => {
+      sendIpc({ type: "auto_configure_all_mcp_agents" });
+    });
+
     document.querySelectorAll("#mcp-client-tabs .mcp-tab").forEach(tab => {
       tab.addEventListener("click", () => {
         document.querySelectorAll("#mcp-client-tabs .mcp-tab").forEach(t => t.classList.remove("active"));
@@ -796,7 +921,6 @@
       });
     });
 
-    // Settings controls
     document.getElementById("range-font-size").addEventListener("input", (e) => {
       progress.settings.font_size = Number(e.target.value);
       applySettings();
@@ -811,7 +935,6 @@
       document.getElementById("modal-settings").classList.add("hidden");
     });
 
-    // Resizer
     const resizer = document.getElementById("pane-resizer");
     const lessonPane = document.getElementById("lesson-pane");
     let resizing = false;

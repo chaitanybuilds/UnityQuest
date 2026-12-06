@@ -1,11 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod mcp;
+mod mcp_agents;
 mod runner;
 mod storage;
 
 use runner::RunnerManager;
 use serde::Deserialize;
+use std::process::Command;
 use std::sync::Arc;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -13,6 +15,12 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::WindowBuilder;
 use wry::http::{header::CONTENT_TYPE, Response};
 use wry::WebViewBuilder;
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 enum UserEvent {
     EvalJs(String),
@@ -35,19 +43,56 @@ enum IpcMessage {
     UpdateLiveState { state: storage::LiveState },
     #[serde(rename = "reset_progress")]
     ResetProgress,
+    #[serde(rename = "scan_mcp_agents")]
+    ScanMcpAgents,
+    #[serde(rename = "auto_configure_mcp_agent")]
+    AutoConfigureMcpAgent {
+        #[serde(rename = "agentId")]
+        agent_id: String,
+    },
+    #[serde(rename = "auto_configure_all_mcp_agents")]
+    AutoConfigureAllMcpAgents,
+    #[serde(rename = "open_external_url")]
+    OpenExternalUrl { url: String },
 }
 
-fn resolve_mcp_binary_path() -> String {
+fn resolve_mcp_command() -> (String, Vec<String>) {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let mcp_exe = dir.join("unity_quest_mcp.exe");
+            let mcp_name = if cfg!(windows) {
+                "unity_quest_mcp.exe"
+            } else {
+                "unity_quest_mcp"
+            };
+            let mcp_exe = dir.join(mcp_name);
             if mcp_exe.exists() {
-                return mcp_exe.to_string_lossy().into_owned();
+                return (mcp_exe.to_string_lossy().into_owned(), vec![]);
             }
-            return dir.join("unity_quest_mcp.exe").to_string_lossy().into_owned();
         }
+        return (exe.to_string_lossy().into_owned(), vec!["--mcp".to_string()]);
     }
-    "unity_quest_mcp.exe".to_string()
+    ("unity_quest_mcp.exe".to_string(), vec![])
+}
+
+fn open_url_in_browser(url: &str) {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/C", "start", "", url]);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        let _ = cmd.spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("open").arg(url).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = Command::new("xdg-open").arg(url).spawn();
+    }
 }
 
 fn asset_response(path: &str) -> Response<std::borrow::Cow<'static, [u8]>> {
@@ -79,7 +124,7 @@ fn main() -> wry::Result<()> {
     let proxy = event_loop.create_proxy();
 
     let window = WindowBuilder::new()
-        .with_title("UnityQuest — Learn C# for Unity From Zero to Master")
+        .with_title("UnityQuest - Learn C# for Unity From Zero to Master")
         .with_inner_size(LogicalSize::new(1440.0, 900.0))
         .with_min_inner_size(LogicalSize::new(1080.0, 680.0))
         .build(&event_loop)
@@ -87,7 +132,6 @@ fn main() -> wry::Result<()> {
 
     let runner = Arc::new(RunnerManager::new());
 
-    // Pre-warm C# engine in background so UI opens instantaneously
     {
         let runner_warm = Arc::clone(&runner);
         let proxy_warm = proxy.clone();
@@ -119,13 +163,17 @@ fn main() -> wry::Result<()> {
                 IpcMessage::Init => {
                     let progress = storage::load_progress();
                     let status = runner_ipc.warm_up();
+                    let (mcp_cmd, mcp_args) = resolve_mcp_command();
+                    let agents = mcp_agents::scan_all_agents(&mcp_cmd, &mcp_args);
                     let payload = serde_json::json!({
                         "progress": progress,
                         "engineStatus": status,
                         "mcpInfo": {
-                            "mcpBinaryPath": resolve_mcp_binary_path(),
+                            "mcpBinaryPath": mcp_cmd,
+                            "mcpArgs": mcp_args,
                             "liveStatePath": storage::live_state_file_path().to_string_lossy()
-                        }
+                        },
+                        "mcpAgents": agents
                     });
                     let _ = proxy_ipc.send_event(UserEvent::EvalJs(format!(
                         "window.__onInit && window.__onInit({payload});"
@@ -140,7 +188,8 @@ fn main() -> wry::Result<()> {
                     std::thread::spawn(move || {
                         let req_str = payload.to_string();
                         let res_str = runner_bg.execute_json(&req_str);
-                        let req_id_json = serde_json::to_string(&request_id).unwrap_or_else(|_| "\"\"".into());
+                        let req_id_json =
+                            serde_json::to_string(&request_id).unwrap_or_else(|_| "\"\"".into());
                         let js = format!(
                             "window.__onRunResult && window.__onRunResult({req_id_json}, {res_str});"
                         );
@@ -161,6 +210,60 @@ fn main() -> wry::Result<()> {
                             )));
                         }
                     }
+                }
+                IpcMessage::ScanMcpAgents => {
+                    let (mcp_cmd, mcp_args) = resolve_mcp_command();
+                    let agents = mcp_agents::scan_all_agents(&mcp_cmd, &mcp_args);
+                    if let Ok(json) = serde_json::to_string(&agents) {
+                        let _ = proxy_ipc.send_event(UserEvent::EvalJs(format!(
+                            "window.__onMcpAgents && window.__onMcpAgents({json});"
+                        )));
+                    }
+                }
+                IpcMessage::AutoConfigureMcpAgent { agent_id } => {
+                    let (mcp_cmd, mcp_args) = resolve_mcp_command();
+                    let result = mcp_agents::auto_configure_agent(&agent_id, &mcp_cmd, &mcp_args);
+                    let agents = mcp_agents::scan_all_agents(&mcp_cmd, &mcp_args);
+                    let payload = match result {
+                        Ok(msg) => serde_json::json!({ "ok": true, "message": msg, "agents": agents }),
+                        Err(err) => serde_json::json!({ "ok": false, "message": err, "agents": agents }),
+                    };
+                    let _ = proxy_ipc.send_event(UserEvent::EvalJs(format!(
+                        "window.__onMcpConfigured && window.__onMcpConfigured({payload});"
+                    )));
+                }
+                IpcMessage::AutoConfigureAllMcpAgents => {
+                    let (mcp_cmd, mcp_args) = resolve_mcp_command();
+                    let before = mcp_agents::scan_all_agents(&mcp_cmd, &mcp_args);
+                    let mut configured_count = 0usize;
+                    let mut errors = Vec::new();
+                    for agent in before.iter().filter(|a| a.installed && !a.configured) {
+                        match mcp_agents::auto_configure_agent(&agent.id, &mcp_cmd, &mcp_args) {
+                            Ok(_) => configured_count += 1,
+                            Err(e) => errors.push(e),
+                        }
+                    }
+                    let agents = mcp_agents::scan_all_agents(&mcp_cmd, &mcp_args);
+                    let msg = if errors.is_empty() {
+                        format!("Auto-configured {configured_count} detected AI agent(s).")
+                    } else {
+                        format!(
+                            "Configured {configured_count} agent(s); {} error(s): {}",
+                            errors.len(),
+                            errors.join("; ")
+                        )
+                    };
+                    let payload = serde_json::json!({
+                        "ok": errors.is_empty(),
+                        "message": msg,
+                        "agents": agents
+                    });
+                    let _ = proxy_ipc.send_event(UserEvent::EvalJs(format!(
+                        "window.__onMcpConfigured && window.__onMcpConfigured({payload});"
+                    )));
+                }
+                IpcMessage::OpenExternalUrl { url } => {
+                    open_url_in_browser(&url);
                 }
             }
         })

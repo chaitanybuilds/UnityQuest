@@ -42,3 +42,4 @@ C:\Users\chait\Documents\UnityQuest\csharp_runner\obj\Release\net10.0\refint\Uni
 C:\Users\chait\Documents\UnityQuest\csharp_runner\obj\Release\net10.0\UnityQuest.Runner.pdb
 C:\Users\chait\Documents\UnityQuest\csharp_runner\obj\Release\net10.0\UnityQuest.Runner.genruntimeconfig.cache
 C:\Users\chait\Documents\UnityQuest\csharp_runner\obj\Release\net10.0\ref\UnityQuest.Runner.dll
+C:\Users\chait\Documents\UnityQuest\csharp_runner\obj\Release\net10.0\UnityQuest.Runner.sourcelink.json

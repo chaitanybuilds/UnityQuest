@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("UnityQuest.Runner")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+692b656faf78b388f5327f5cd1531afc55e93ea0")]
 [assembly: System.Reflection.AssemblyProductAttribute("UnityQuest.Runner")]
 [assembly: System.Reflection.AssemblyTitleAttribute("UnityQuest.Runner")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

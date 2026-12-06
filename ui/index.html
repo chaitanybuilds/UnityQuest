@@ -8,7 +8,7 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Top Navigation Bar (GDQuest-inspired sleek dark bar) -->
+    <!-- Top Navigation Bar -->
     <header class="topbar">
       <div class="topbar-left">
         <button id="btn-home" class="brand-btn" title="Course Outliner">
@@ -31,25 +31,35 @@
           </div>
           <span id="global-progress-text">0 / 32</span>
         </div>
-        <div class="xp-badge" id="xp-badge" title="Experience Points earned from quizzes & practices">
+        <div class="xp-badge" id="xp-badge" title="Experience Points earned from quizzes &amp; practices">
           ⚡ <span id="xp-value">0</span> XP
         </div>
       </div>
 
       <div class="topbar-right">
-        <div class="engine-pill" id="engine-pill" title="C# Compiler & Unity Simulation Engine">
+        <div class="engine-pill" id="engine-pill" title="C# Compiler &amp; Unity Simulation Engine">
           <span class="engine-dot" id="engine-dot"></span>
           <span id="engine-label">Starting C# Engine...</span>
         </div>
-        <button id="btn-mcp" class="icon-btn icon-btn-mcp" title="Connect AI Agent (Claude, Antigravity, OpenCode, Codex) via MCP">🤖 MCP</button>
-        <button id="btn-glossary" class="icon-btn" title="Unity & C# Glossary">📖 Glossary</button>
+        <button id="btn-mcp" class="icon-btn icon-btn-mcp" title="Discover &amp; Auto-Configure AI Agents via MCP">
+          🤖 MCP <span id="mcp-connected-count" class="mcp-count-pill">0</span>
+        </button>
+        <button id="btn-glossary" class="icon-btn" title="Unity &amp; C# Glossary">📖 Glossary</button>
         <button id="btn-settings" class="icon-btn" title="Settings">⚙</button>
+        <button
+          id="btn-creator-top"
+          type="button"
+          class="creator-badge"
+          title="Visit ChaitanyBuilds/UnityQuest on GitHub"
+        >
+          Made by <span class="creator-name">ChaitanyBuilds</span>
+        </button>
       </div>
     </header>
 
     <!-- Main Content Area -->
     <main class="main-area">
-      <!-- VIEW 1: Course Outliner / Home Screen (GDQuest Outliner style) -->
+      <!-- VIEW 1: Course Outliner / Home Screen -->
       <section id="view-home" class="view view-home active">
         <div class="home-hero">
           <div class="hero-text">
@@ -61,6 +71,7 @@
             <div class="hero-actions">
               <button id="btn-continue" class="btn btn-primary btn-lg">▶ Start Learning</button>
               <button id="btn-jump-sandbox" class="btn btn-secondary btn-lg">🧪 Open Free Sandbox</button>
+              <button id="btn-hero-mcp" class="btn btn-mcp-hero btn-lg">🤖 Connect AI Agents (MCP)</button>
             </div>
           </div>
           <div class="hero-stats-card">
@@ -80,11 +91,17 @@
         </div>
 
         <div class="modules-grid" id="modules-grid"></div>
+
+        <footer class="home-footer">
+          <span>UnityQuest • Interactive Rust + Roslyn C# Learning Studio</span>
+          <button id="btn-creator-footer" type="button" class="creator-badge creator-badge-lg">
+            Made by <span class="creator-name">ChaitanyBuilds</span> ↗
+          </button>
+        </footer>
       </section>
 
       <!-- VIEW 2: Interactive Lesson + Practice Split Workspace -->
       <section id="view-lesson" class="view view-lesson">
-        <!-- Collapsible Course Outline Drawer -->
         <aside id="lesson-sidebar" class="lesson-sidebar">
           <div class="sidebar-header">
             <span>Course Map</span>
@@ -93,7 +110,6 @@
           <div class="sidebar-list" id="sidebar-list"></div>
         </aside>
 
-        <!-- Left Pane: Bite-sized Theory, Examples & Inline Quizzes -->
         <div class="lesson-pane" id="lesson-pane">
           <div class="lesson-pane-header">
             <button id="btn-toggle-sidebar" class="btn btn-ghost btn-sm">☰ Lessons</button>
@@ -117,9 +133,7 @@
 
         <div class="pane-resizer" id="pane-resizer" title="Drag to resize"></div>
 
-        <!-- Right Pane: Practice Instructions + Code Editor + Live Game Viewport -->
         <div class="practice-pane" id="practice-pane">
-          <!-- Practice Prompt & Checklist Header -->
           <div class="practice-brief" id="practice-brief">
             <div class="brief-top">
               <div>
@@ -136,9 +150,7 @@
             <div id="hint-box" class="hint-box hidden"></div>
           </div>
 
-          <!-- Split Editor & Live Game Simulation -->
           <div class="workspace-split">
-            <!-- Code Editor Column -->
             <div class="editor-col">
               <div class="panel-bar">
                 <span class="panel-title" id="editor-filename">UserScript.cs</span>
@@ -154,11 +166,9 @@
                   <textarea id="code-input" class="code-input" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
                 </div>
               </div>
-              <!-- Compiler Diagnostics & Friendly Error Decoder -->
               <div id="diagnostics-panel" class="diagnostics-panel hidden"></div>
             </div>
 
-            <!-- Game Viewport + Checks + Console Column -->
             <div class="sim-col">
               <div class="panel-bar">
                 <span class="panel-title">🎮 Live Unity Simulation</span>
@@ -177,7 +187,6 @@
                 </div>
               </div>
 
-              <!-- Live Checklist & Debug Console Tabs -->
               <div class="output-panel">
                 <div class="output-tabs">
                   <button class="out-tab active" data-out="checks">✓ Checks <span id="checks-badge" class="mini-badge">0/0</span></button>
@@ -195,18 +204,17 @@
     </main>
   </div>
 
-  <!-- MCP AI Tutor Modal -->
+  <!-- MCP AI Agents Hub Modal -->
   <div id="modal-mcp" class="modal hidden">
-    <div class="modal-card modal-lg">
+    <div class="modal-card modal-xl">
       <div class="modal-header">
-        <h3>🤖 Connect AI Agent via MCP</h3>
+        <div>
+          <h3>🤖 MCP AI Agent Hub</h3>
+          <div class="muted">Auto-detects installed AI coding agents, shows live connection status, and writes directly to their .json or .toml config.</div>
+        </div>
         <button class="icon-btn-sm modal-close" data-close="modal-mcp">✕</button>
       </div>
       <div class="modal-body mcp-body">
-        <p class="mcp-intro">
-          Connect <strong>Claude Desktop</strong>, <strong>Claude Code</strong>, <strong>Antigravity</strong>, <strong>OpenCode</strong>, or <strong>Codex</strong> so your AI tutor can see the exact lesson you are studying, the C# code you are writing, and your compiler/test results in real time.
-        </p>
-
         <div class="mcp-status-card">
           <div>
             <div class="mcp-status-title">
@@ -221,33 +229,52 @@
           </label>
         </div>
 
-        <div class="mcp-tabs" id="mcp-client-tabs">
-          <button class="mcp-tab active" data-client="claude_desktop">Claude Desktop</button>
-          <button class="mcp-tab" data-client="claude_code">Claude Code</button>
-          <button class="mcp-tab" data-client="antigravity">Antigravity</button>
-          <button class="mcp-tab" data-client="opencode">OpenCode</button>
-          <button class="mcp-tab" data-client="codex">Codex</button>
-        </div>
-
-        <div class="mcp-config-box">
-          <div class="mcp-config-head">
-            <span id="mcp-config-hint">Paste into %APPDATA%\Claude\claude_desktop_config.json</span>
-            <button id="btn-copy-mcp" class="btn btn-primary btn-xs">Copy Config</button>
+        <div class="mcp-agents-toolbar">
+          <div class="mcp-summary-pills" id="mcp-summary-pills">
+            <span class="mcp-summary-pill">Scanning AI agents...</span>
           </div>
-          <pre id="mcp-config-pre" class="mcp-config-pre"></pre>
-        </div>
-
-        <div class="mcp-tools-info">
-          <div class="mcp-tools-title">Exposed MCP Tools &amp; Prompts</div>
-          <div class="mcp-tool-chips">
-            <span class="mcp-chip"><code>get_current_learning_context</code></span>
-            <span class="mcp-chip"><code>get_current_code</code></span>
-            <span class="mcp-chip"><code>get_last_run_result</code></span>
-            <span class="mcp-chip"><code>get_learning_progress</code></span>
-            <span class="mcp-chip">Prompt: <code>explain_my_code</code></span>
-            <span class="mcp-chip">Prompt: <code>debug_my_unity_error</code></span>
+          <div class="mcp-toolbar-actions">
+            <button id="btn-scan-mcp" type="button" class="btn btn-secondary btn-sm">↻ Refresh Scan</button>
+            <button id="btn-autoconf-all" type="button" class="btn btn-primary btn-sm">⚡ Auto-Configure All Detected</button>
           </div>
         </div>
+
+        <div id="mcp-toast" class="mcp-toast hidden"></div>
+
+        <div id="mcp-agents-grid" class="mcp-agents-grid"></div>
+
+        <details class="mcp-manual-details">
+          <summary>Manual Config Preview &amp; Exposed MCP Tools</summary>
+          <div class="mcp-manual-inner">
+            <div class="mcp-tabs" id="mcp-client-tabs">
+              <button class="mcp-tab active" data-client="claude_desktop">Claude Desktop</button>
+              <button class="mcp-tab" data-client="claude_code">Claude Code</button>
+              <button class="mcp-tab" data-client="antigravity">Antigravity</button>
+              <button class="mcp-tab" data-client="opencode">OpenCode</button>
+              <button class="mcp-tab" data-client="codex">Codex (.toml)</button>
+            </div>
+
+            <div class="mcp-config-box">
+              <div class="mcp-config-head">
+                <span id="mcp-config-hint">Add to %APPDATA%\Claude\claude_desktop_config.json</span>
+                <button id="btn-copy-mcp" class="btn btn-primary btn-xs">Copy Config</button>
+              </div>
+              <pre id="mcp-config-pre" class="mcp-config-pre"></pre>
+            </div>
+
+            <div class="mcp-tools-info">
+              <div class="mcp-tools-title">Exposed MCP Tools &amp; Prompts</div>
+              <div class="mcp-tool-chips">
+                <span class="mcp-chip"><code>get_current_learning_context</code></span>
+                <span class="mcp-chip"><code>get_current_code</code></span>
+                <span class="mcp-chip"><code>get_last_run_result</code></span>
+                <span class="mcp-chip"><code>get_learning_progress</code></span>
+                <span class="mcp-chip">Prompt: <code>explain_my_code</code></span>
+                <span class="mcp-chip">Prompt: <code>debug_my_unity_error</code></span>
+              </div>
+            </div>
+          </div>
+        </details>
       </div>
     </div>
   </div>
