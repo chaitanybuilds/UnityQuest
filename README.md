@@ -96,6 +96,6 @@ UnityQuest/
 
 ## License
 
-MIT — see [LICENSE](https://www.google.com/search?q=LICENSE).
+MIT — see [LICENSE](https://github.com/chaitanybuilds/UnityQuest/blob/main/LICENSE).
 
 Made by [ChaitanyBuilds](https://github.com/chaitanybuilds/UnityQuest).
