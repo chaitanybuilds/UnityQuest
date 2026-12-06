@@ -1,182 +1,329 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
-mod mcp;
-mod runner;
-mod storage;
-
-use runner::RunnerManager;
-use serde::Deserialize;
-use std::sync::Arc;
-use tao::dpi::LogicalSize;
-use tao::event::{Event, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tao::window::WindowBuilder;
-use wry::http::{header::CONTENT_TYPE, Response};
-use wry::WebViewBuilder;
-
-enum UserEvent {
-    EvalJs(String),
-}
+use crate::{mcp_agents, storage};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::io::{self, BufRead, Write};
 
 #[derive(Deserialize)]
-#[serde(tag = "type")]
-enum IpcMessage {
-    #[serde(rename = "init")]
-    Init,
-    #[serde(rename = "run_code")]
-    RunCode {
-        #[serde(rename = "requestId")]
-        request_id: String,
-        payload: serde_json::Value,
-    },
-    #[serde(rename = "save_progress")]
-    SaveProgress { progress: storage::UserProgress },
-    #[serde(rename = "update_live_state")]
-    UpdateLiveState { state: storage::LiveState },
-    #[serde(rename = "reset_progress")]
-    ResetProgress,
+struct JsonRpcRequest {
+    #[allow(dead_code)]
+    jsonrpc: Option<String>,
+    id: Option<Value>,
+    method: String,
+    #[serde(default)]
+    params: Value,
 }
 
-fn resolve_mcp_binary_path() -> String {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let mcp_exe = dir.join("unity_quest_mcp.exe");
-            if mcp_exe.exists() {
-                return mcp_exe.to_string_lossy().into_owned();
-            }
-            return dir.join("unity_quest_mcp.exe").to_string_lossy().into_owned();
-        }
-    }
-    "unity_quest_mcp.exe".to_string()
+#[derive(Serialize)]
+struct JsonRpcResponse {
+    jsonrpc: &'static str,
+    id: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<Value>,
 }
 
-fn asset_response(path: &str) -> Response<std::borrow::Cow<'static, [u8]>> {
-    let clean = path.trim_start_matches('/');
-    let (bytes, mime): (&'static [u8], &'static str) = match clean {
-        "" | "index.html" => (include_bytes!("../ui/index.html"), "text/html; charset=utf-8"),
-        "styles.css" => (include_bytes!("../ui/styles.css"), "text/css; charset=utf-8"),
-        "editor.js" => (include_bytes!("../ui/editor.js"), "application/javascript; charset=utf-8"),
-        "viewport.js" => (include_bytes!("../ui/viewport.js"), "application/javascript; charset=utf-8"),
-        "curriculum.js" => (include_bytes!("../ui/curriculum.js"), "application/javascript; charset=utf-8"),
-        "app.js" => (include_bytes!("../ui/app.js"), "application/javascript; charset=utf-8"),
-        _ => (b"Not Found", "text/plain; charset=utf-8"),
-    };
-
-    Response::builder()
-        .status(if mime.starts_with("text/plain") { 404 } else { 200 })
-        .header(CONTENT_TYPE, mime)
-        .body(std::borrow::Cow::Borrowed(bytes))
-        .unwrap()
+fn ok_resp(id: Value, result: Value) -> JsonRpcResponse {
+    JsonRpcResponse {
+        jsonrpc: "2.0",
+        id,
+        result: Some(result),
+        error: None,
+    }
 }
 
-fn main() -> wry::Result<()> {
-    if std::env::args().any(|a| a == "--mcp") {
-        mcp::run_stdio_server();
-        return Ok(());
+fn err_resp(id: Value, code: i32, message: &str) -> JsonRpcResponse {
+    JsonRpcResponse {
+        jsonrpc: "2.0",
+        id,
+        result: None,
+        error: Some(json!({ "code": code, "message": message })),
+    }
+}
+
+fn number_lines(code: &str) -> String {
+    code.lines()
+        .enumerate()
+        .map(|(i, line)| format!("{:>3} | {}", i + 1, line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn text_tool_result(text: String, is_error: bool) -> Value {
+    json!({
+        "content": [{ "type": "text", "text": text }],
+        "isError": is_error
+    })
+}
+
+fn handle_tool_call(name: &str, _args: &Value) -> Value {
+    let progress = storage::load_progress();
+    if !progress.settings.mcp_enabled {
+        return text_tool_result(
+            "MCP Live Context Sharing is currently disabled in UnityQuest. Ask the user to open UnityQuest -> 'MCP' and enable Live Context Sharing.".to_string(),
+            true,
+        );
     }
 
-    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
-    let proxy = event_loop.create_proxy();
-
-    let window = WindowBuilder::new()
-        .with_title("UnityQuest — Learn C# for Unity From Zero to Master")
-        .with_inner_size(LogicalSize::new(1440.0, 900.0))
-        .with_min_inner_size(LogicalSize::new(1080.0, 680.0))
-        .build(&event_loop)
-        .expect("Failed to create application window");
-
-    let runner = Arc::new(RunnerManager::new());
-
-    // Pre-warm C# engine in background so UI opens instantaneously
-    {
-        let runner_warm = Arc::clone(&runner);
-        let proxy_warm = proxy.clone();
-        std::thread::spawn(move || {
-            let status = runner_warm.warm_up();
-            if let Ok(json) = serde_json::to_string(&status) {
-                let _ = proxy_warm.send_event(UserEvent::EvalJs(format!(
-                    "window.__onEngineStatus && window.__onEngineStatus({json});"
-                )));
-            }
-        });
-    }
-
-    let runner_ipc = Arc::clone(&runner);
-    let proxy_ipc = proxy.clone();
-
-    let webview = WebViewBuilder::new()
-        .with_custom_protocol("unityquest".into(), |_id, request| {
-            let path = request.uri().path();
-            asset_response(path)
-        })
-        .with_url("http://unityquest.localhost/index.html")
-        .with_ipc_handler(move |request| {
-            let body = request.body();
-            let Ok(msg) = serde_json::from_str::<IpcMessage>(body) else {
-                return;
+    match name {
+        "get_current_learning_context" => {
+            let Some(live) = storage::load_live_state() else {
+                return text_tool_result(
+                    "UnityQuest has no active session snapshot yet. Ask the user to open UnityQuest and select a lesson.".to_string(),
+                    false,
+                );
             };
-            match msg {
-                IpcMessage::Init => {
-                    let progress = storage::load_progress();
-                    let status = runner_ipc.warm_up();
-                    let payload = serde_json::json!({
-                        "progress": progress,
-                        "engineStatus": status,
-                        "mcpInfo": {
-                            "mcpBinaryPath": resolve_mcp_binary_path(),
-                            "liveStatePath": storage::live_state_file_path().to_string_lossy()
-                        }
-                    });
-                    let _ = proxy_ipc.send_event(UserEvent::EvalJs(format!(
-                        "window.__onInit && window.__onInit({payload});"
-                    )));
-                }
-                IpcMessage::RunCode {
-                    request_id,
-                    payload,
-                } => {
-                    let runner_bg = Arc::clone(&runner_ipc);
-                    let proxy_bg = proxy_ipc.clone();
-                    std::thread::spawn(move || {
-                        let req_str = payload.to_string();
-                        let res_str = runner_bg.execute_json(&req_str);
-                        let req_id_json = serde_json::to_string(&request_id).unwrap_or_else(|_| "\"\"".into());
-                        let js = format!(
-                            "window.__onRunResult && window.__onRunResult({req_id_json}, {res_str});"
-                        );
-                        let _ = proxy_bg.send_event(UserEvent::EvalJs(js));
-                    });
-                }
-                IpcMessage::SaveProgress { progress } => {
-                    let _ = storage::save_progress(&progress);
-                }
-                IpcMessage::UpdateLiveState { state } => {
-                    let _ = storage::save_live_state(&state);
-                }
-                IpcMessage::ResetProgress => {
-                    if let Ok(fresh) = storage::reset_progress() {
-                        if let Ok(json) = serde_json::to_string(&fresh) {
-                            let _ = proxy_ipc.send_event(UserEvent::EvalJs(format!(
-                                "window.__onProgressReset && window.__onProgressReset({json});"
-                            )));
-                        }
-                    }
-                }
-            }
-        })
-        .build(&window)?;
-
-    event_loop.run(move |event, _, control_flow| {
-        *control_flow = ControlFlow::Wait;
-        match event {
-            Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            } => *control_flow = ControlFlow::Exit,
-            Event::UserEvent(UserEvent::EvalJs(script)) => {
-                let _ = webview.evaluate_script(&script);
-            }
-            _ => {}
+            let numbered = number_lines(&live.current_code);
+            let run_str = match &live.last_run {
+                Some(r) => serde_json::to_string_pretty(r).unwrap_or_default(),
+                None => "Not run yet".to_string(),
+            };
+            let summary = format!(
+                "# UnityQuest Live Learning Context\n\
+                 - **View:** {view}\n\
+                 - **Module:** {mod_title}\n\
+                 - **Lesson:** {num} {les_title} (`{les_id}`)\n\
+                 - **Practice:** {prac_title}\n\
+                 - **File:** `{filename}` (mode: `{mode}`)\n\
+                 - **Progress:** {done_prac}/32 labs passed, {xp} XP\n\n\
+                 ## Lesson Theory Summary\n{theory}\n\n\
+                 ## Practice Goal\n{prac_desc}\n\n\
+                 ## Learner's Current C# Code\n```csharp\n{code}\n```\n\n\
+                 ## Latest Run Result\n```json\n{run}\n```\n\n\
+                 ## Available Hints\n{hints}",
+                view = live.view,
+                mod_title = live.module_title,
+                num = live.lesson_number,
+                les_title = live.lesson_title,
+                les_id = live.lesson_id,
+                prac_title = live.practice_title,
+                filename = live.filename,
+                mode = live.code_mode,
+                done_prac = progress.completed_practices.len(),
+                xp = progress.xp,
+                theory = live.theory_summary,
+                prac_desc = live.practice_description,
+                code = numbered,
+                run = run_str,
+                hints = if live.hints.is_empty() {
+                    "(none)".to_string()
+                } else {
+                    live.hints
+                        .iter()
+                        .enumerate()
+                        .map(|(i, h)| format!("{}. {}", i + 1, h))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                },
+            );
+            text_tool_result(summary, false)
         }
-    });
+        "get_current_code" => {
+            let Some(live) = storage::load_live_state() else {
+                return text_tool_result("No open lesson code found yet.".to_string(), false);
+            };
+            let msg = format!(
+                "Lesson: {} {} (`{}`)\nFile: `{}` (mode: `{}`)\nUpdated: {}\n\n```csharp\n{}\n```",
+                live.lesson_number,
+                live.lesson_title,
+                live.lesson_id,
+                live.filename,
+                live.code_mode,
+                live.updated_at,
+                number_lines(&live.current_code)
+            );
+            text_tool_result(msg, false)
+        }
+        "get_last_run_result" => {
+            let Some(live) = storage::load_live_state() else {
+                return text_tool_result("No active session found.".to_string(), false);
+            };
+            match live.last_run {
+                Some(run) => text_tool_result(
+                    serde_json::to_string_pretty(&run).unwrap_or_else(|_| run.to_string()),
+                    false,
+                ),
+                None => text_tool_result(
+                    format!("The learner has not clicked 'Run Code' yet on {} {}.", live.lesson_number, live.lesson_title),
+                    false,
+                ),
+            }
+        }
+        "get_learning_progress" => {
+            let payload = json!({
+                "xp": progress.xp,
+                "completed_lessons": progress.completed_lessons,
+                "completed_practices": progress.completed_practices,
+                "quizzes_correct_count": progress.quiz_correct.len(),
+                "last_lesson_id": progress.settings.last_lesson_id,
+                "saved_code_lessons": progress.saved_code.keys().collect::<Vec<_>>()
+            });
+            text_tool_result(serde_json::to_string_pretty(&payload).unwrap_or_default(), false)
+        }
+        _ => text_tool_result(format!("Unknown tool: {name}"), true),
+    }
+}
+
+pub fn run_stdio_server() {
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut out = io::BufWriter::new(stdout.lock());
+
+    for line_res in stdin.lock().lines() {
+        let Ok(line) = line_res else { break };
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        let Ok(req) = serde_json::from_str::<JsonRpcRequest>(trimmed) else {
+            continue;
+        };
+
+        let Some(id) = req.id else {
+            continue;
+        };
+
+        let resp = match req.method.as_str() {
+            "initialize" => {
+                if let Some(client) = req.params.get("clientInfo") {
+                    let cname = client.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                    let cver = client.get("version").and_then(|v| v.as_str()).unwrap_or("");
+                    mcp_agents::record_connected_client(cname, cver);
+                }
+                ok_resp(
+                    id,
+                    json!({
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": {
+                            "tools": { "listChanged": false },
+                            "resources": { "subscribe": false, "listChanged": false },
+                            "prompts": { "listChanged": false }
+                        },
+                        "serverInfo": {
+                            "name": "unityquest-mcp",
+                            "version": "0.1.0"
+                        }
+                    }),
+                )
+            }
+            "ping" => ok_resp(id, json!({})),
+            "tools/list" => ok_resp(
+                id,
+                json!({
+                    "tools": [
+                        {
+                            "name": "get_current_learning_context",
+                            "description": "Read what the user is currently learning in UnityQuest (current module, lesson theory, practice task, their live C# code with line numbers, and latest compiler/run output) so you can explain concepts or debug with them.",
+                            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+                        },
+                        {
+                            "name": "get_current_code",
+                            "description": "Get the exact C# code currently written in the UnityQuest editor with line numbers.",
+                            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+                        },
+                        {
+                            "name": "get_last_run_result",
+                            "description": "Get the latest C# Roslyn compiler errors, friendly hints, Debug.Log output, and test check results from UnityQuest.",
+                            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+                        },
+                        {
+                            "name": "get_learning_progress",
+                            "description": "Get the learner's completed UnityQuest lessons, passed coding labs, quizzes, and XP.",
+                            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+                        }
+                    ]
+                }),
+            ),
+            "tools/call" => {
+                let name = req.params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let args = req.params.get("arguments").cloned().unwrap_or(Value::Null);
+                ok_resp(id, handle_tool_call(name, &args))
+            }
+            "resources/list" => ok_resp(
+                id,
+                json!({
+                    "resources": [
+                        {
+                            "uri": "unityquest://live-state",
+                            "name": "UnityQuest Live Lesson & Code",
+                            "description": "Real-time snapshot of the lesson, editor code, and last run output",
+                            "mimeType": "application/json"
+                        },
+                        {
+                            "uri": "unityquest://progress",
+                            "name": "UnityQuest Progress",
+                            "description": "Learner progress, completed labs, and XP",
+                            "mimeType": "application/json"
+                        }
+                    ]
+                }),
+            ),
+            "resources/read" => {
+                let uri = req.params.get("uri").and_then(|v| v.as_str()).unwrap_or("");
+                let progress = storage::load_progress();
+                if !progress.settings.mcp_enabled {
+                    err_resp(id, -32000, "MCP sharing is disabled in UnityQuest settings.")
+                } else if uri == "unityquest://live-state" {
+                    let data = storage::load_live_state()
+                        .and_then(|s| serde_json::to_string_pretty(&s).ok())
+                        .unwrap_or_else(|| "{}".to_string());
+                    ok_resp(
+                        id,
+                        json!({
+                            "contents": [{ "uri": uri, "mimeType": "application/json", "text": data }]
+                        }),
+                    )
+                } else if uri == "unityquest://progress" {
+                    let data = serde_json::to_string_pretty(&progress).unwrap_or_else(|_| "{}".to_string());
+                    ok_resp(
+                        id,
+                        json!({
+                            "contents": [{ "uri": uri, "mimeType": "application/json", "text": data }]
+                        }),
+                    )
+                } else {
+                    err_resp(id, -32602, "Unknown resource URI")
+                }
+            }
+            "prompts/list" => ok_resp(
+                id,
+                json!({
+                    "prompts": [
+                        {
+                            "name": "explain_my_code",
+                            "description": "Explain what I am currently learning in UnityQuest and walk through my current C# code step-by-step."
+                        },
+                        {
+                            "name": "debug_my_unity_error",
+                            "description": "Inspect my latest UnityQuest compiler/runtime error and guide me to fix it without spoiling the whole solution."
+                        }
+                    ]
+                }),
+            ),
+            "prompts/get" => {
+                let pname = req.params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let prompt_text = match pname {
+                    "debug_my_unity_error" => "Call `get_current_learning_context` first. Explain the learner's latest compiler or runtime error in beginner-friendly Unity C# terms, point to the exact line number, and give a helpful nudge without immediately pasting the full solution unless they ask.",
+                    _ => "Call `get_current_learning_context` first. Explain the current Unity C# concept clearly, walk through what the learner's current code is doing line-by-line, and suggest the next step."
+                };
+                ok_resp(
+                    id,
+                    json!({
+                        "description": "UnityQuest interactive tutor prompt",
+                        "messages": [{
+                            "role": "user",
+                            "content": { "type": "text", "text": prompt_text }
+                        }]
+                    }),
+                )
+            }
+            other => err_resp(id, -32601, &format!("Method not found: {other}")),
+        };
+
+        if let Ok(line_out) = serde_json::to_string(&resp) {
+            let _ = writeln!(out, "{line_out}");
+            let _ = out.flush();
+        }
+    }
 }
