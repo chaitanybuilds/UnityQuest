@@ -1,0 +1,14 @@
+C:\Users\chait\Documents\UnityQuest\target\release\build\thiserror/7a5ce1042e4f0674\out\thiserror-7a5ce1042e4f0674.d: C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\lib.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\aserror.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\display.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\var.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\private.rs C:\Users\chait\Documents\UnityQuest\target\release\build\thiserror/71d76bb53d903210\out/private.rs
+
+C:\Users\chait\Documents\UnityQuest\target\release\build\thiserror/7a5ce1042e4f0674\out\libthiserror-7a5ce1042e4f0674.rlib: C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\lib.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\aserror.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\display.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\var.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\private.rs C:\Users\chait\Documents\UnityQuest\target\release\build\thiserror/71d76bb53d903210\out/private.rs
+
+C:\Users\chait\Documents\UnityQuest\target\release\build\thiserror/7a5ce1042e4f0674\out\libthiserror-7a5ce1042e4f0674.rmeta: C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\lib.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\aserror.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\display.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\var.rs C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\private.rs C:\Users\chait\Documents\UnityQuest\target\release\build\thiserror/71d76bb53d903210\out/private.rs
+
+C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\lib.rs:
+C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\aserror.rs:
+C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\display.rs:
+C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\var.rs:
+C:\Users\chait\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\private.rs:
+C:\Users\chait\Documents\UnityQuest\target\release\build\thiserror/71d76bb53d903210\out/private.rs:
+
+# env-dep:OUT_DIR=C:\\Users\\chait\\Documents\\UnityQuest\\target\\release\\build\\thiserror/71d76bb53d903210\\out

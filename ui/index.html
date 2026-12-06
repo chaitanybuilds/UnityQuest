@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UnityQuest — Learn C# for Unity From Zero to Master</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Navigation Bar (GDQuest-inspired sleek dark bar) -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btn-home" class="brand-btn" title="Course Outliner">
+          <span class="brand-logo">◆</span>
+          <span class="brand-name">UnityQuest</span>
+          <span class="brand-sub">C# for Unity</span>
+        </button>
+        <div class="breadcrumb" id="breadcrumb">
+          <span class="crumb-sep">/</span>
+          <span id="crumb-module">Course Overview</span>
+          <span class="crumb-sep" id="crumb-sep-2" style="display:none">/</span>
+          <span id="crumb-lesson" class="crumb-current"></span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="progress-pill" title="Overall Course Progress">
+          <div class="progress-track">
+            <div class="progress-fill" id="global-progress-fill" style="width:0%"></div>
+          </div>
+          <span id="global-progress-text">0 / 32</span>
+        </div>
+        <div class="xp-badge" id="xp-badge" title="Experience Points earned from quizzes & practices">
+          ⚡ <span id="xp-value">0</span> XP
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="engine-pill" id="engine-pill" title="C# Compiler & Unity Simulation Engine">
+          <span class="engine-dot" id="engine-dot"></span>
+          <span id="engine-label">Starting C# Engine...</span>
+        </div>
+        <button id="btn-mcp" class="icon-btn icon-btn-mcp" title="Connect AI Agent (Claude, Antigravity, OpenCode, Codex) via MCP">🤖 MCP</button>
+        <button id="btn-glossary" class="icon-btn" title="Unity & C# Glossary">📖 Glossary</button>
+        <button id="btn-settings" class="icon-btn" title="Settings">⚙</button>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="main-area">
+      <!-- VIEW 1: Course Outliner / Home Screen (GDQuest Outliner style) -->
+      <section id="view-home" class="view view-home active">
+        <div class="home-hero">
+          <div class="hero-text">
+            <div class="hero-kicker">INTERACTIVE C# &amp; UNITY ACADEMY • POWERED BY RUST + ROSLYN</div>
+            <h1>Learn Game Dev in <span class="accent">C# for Unity</span> From Zero to Master</h1>
+            <p class="hero-desc">
+              No boring wall-of-text tutorials. Master C# and Unity from your very first <code>Debug.Log</code> and vector math all the way to Coroutines, Events, ScriptableObjects, State Machines, and A* Pathfinding — with live visual game simulations on every single lesson.
+            </p>
+            <div class="hero-actions">
+              <button id="btn-continue" class="btn btn-primary btn-lg">▶ Start Learning</button>
+              <button id="btn-jump-sandbox" class="btn btn-secondary btn-lg">🧪 Open Free Sandbox</button>
+            </div>
+          </div>
+          <div class="hero-stats-card">
+            <div class="stat-row">
+              <div class="stat-num" id="stat-lessons">0/32</div>
+              <div class="stat-lbl">Lessons Completed</div>
+            </div>
+            <div class="stat-row">
+              <div class="stat-num" id="stat-practices">0/32</div>
+              <div class="stat-lbl">Coding Labs Passed</div>
+            </div>
+            <div class="stat-row">
+              <div class="stat-num" id="stat-quizzes">0</div>
+              <div class="stat-lbl">Quizzes Mastered</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modules-grid" id="modules-grid"></div>
+      </section>
+
+      <!-- VIEW 2: Interactive Lesson + Practice Split Workspace -->
+      <section id="view-lesson" class="view view-lesson">
+        <!-- Collapsible Course Outline Drawer -->
+        <aside id="lesson-sidebar" class="lesson-sidebar">
+          <div class="sidebar-header">
+            <span>Course Map</span>
+            <button id="btn-close-sidebar" class="icon-btn-sm" title="Collapse">✕</button>
+          </div>
+          <div class="sidebar-list" id="sidebar-list"></div>
+        </aside>
+
+        <!-- Left Pane: Bite-sized Theory, Examples & Inline Quizzes -->
+        <div class="lesson-pane" id="lesson-pane">
+          <div class="lesson-pane-header">
+            <button id="btn-toggle-sidebar" class="btn btn-ghost btn-sm">☰ Lessons</button>
+            <div class="lesson-mode-tabs">
+              <button class="mode-tab active" data-pane="theory">📘 Lesson</button>
+              <button class="mode-tab" data-pane="practice" id="tab-practice-focus">🎮 Practice</button>
+            </div>
+            <div class="lesson-nav-btns">
+              <button id="btn-prev-lesson" class="btn btn-ghost btn-sm">← Prev</button>
+              <button id="btn-next-lesson" class="btn btn-ghost btn-sm">Next →</button>
+            </div>
+          </div>
+
+          <div class="lesson-scroll" id="lesson-content"></div>
+
+          <div class="lesson-footer">
+            <button id="btn-mark-read" class="btn btn-secondary">✓ Mark Lesson Read</button>
+            <button id="btn-go-practice" class="btn btn-primary">▶ Jump to Practice Lab</button>
+          </div>
+        </div>
+
+        <div class="pane-resizer" id="pane-resizer" title="Drag to resize"></div>
+
+        <!-- Right Pane: Practice Instructions + Code Editor + Live Game Viewport -->
+        <div class="practice-pane" id="practice-pane">
+          <!-- Practice Prompt & Checklist Header -->
+          <div class="practice-brief" id="practice-brief">
+            <div class="brief-top">
+              <div>
+                <span class="practice-badge" id="practice-badge">PRACTICE LAB</span>
+                <h2 id="practice-title">Practice Title</h2>
+              </div>
+              <div class="brief-actions">
+                <button id="btn-hint" class="btn btn-ghost btn-sm">💡 Hint (<span id="hint-count">0</span>)</button>
+                <button id="btn-solution" class="btn btn-ghost btn-sm">👁 Solution</button>
+                <button id="btn-reset-code" class="btn btn-ghost btn-sm">↺ Reset</button>
+              </div>
+            </div>
+            <p id="practice-desc" class="practice-desc"></p>
+            <div id="hint-box" class="hint-box hidden"></div>
+          </div>
+
+          <!-- Split Editor & Live Game Simulation -->
+          <div class="workspace-split">
+            <!-- Code Editor Column -->
+            <div class="editor-col">
+              <div class="panel-bar">
+                <span class="panel-title" id="editor-filename">UserScript.cs</span>
+                <div class="panel-actions">
+                  <span class="shortcut-hint">Ctrl+Enter to Run</span>
+                  <button id="btn-run" class="btn btn-run">▶ Run Code</button>
+                </div>
+              </div>
+              <div class="editor-wrap" id="editor-wrap">
+                <div class="line-numbers" id="line-numbers">1</div>
+                <div class="code-stack">
+                  <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
+                  <textarea id="code-input" class="code-input" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+                </div>
+              </div>
+              <!-- Compiler Diagnostics & Friendly Error Decoder -->
+              <div id="diagnostics-panel" class="diagnostics-panel hidden"></div>
+            </div>
+
+            <!-- Game Viewport + Checks + Console Column -->
+            <div class="sim-col">
+              <div class="panel-bar">
+                <span class="panel-title">🎮 Live Unity Simulation</span>
+                <div class="sim-controls">
+                  <button id="btn-replay" class="btn btn-ghost btn-xs" title="Replay Animation">⟳ Replay</button>
+                  <span id="sim-time-badge" class="sim-time-badge">0.00s</span>
+                </div>
+              </div>
+              <div class="canvas-stage">
+                <canvas id="game-canvas" width="560" height="360"></canvas>
+                <div class="canvas-hud" id="canvas-hud"></div>
+                <div class="success-banner hidden" id="success-banner">
+                  <div class="success-title">🎉 Practice Passed!</div>
+                  <div class="success-sub" id="success-sub">+50 XP earned</div>
+                  <button id="btn-banner-next" class="btn btn-primary btn-sm">Next Lesson →</button>
+                </div>
+              </div>
+
+              <!-- Live Checklist & Debug Console Tabs -->
+              <div class="output-panel">
+                <div class="output-tabs">
+                  <button class="out-tab active" data-out="checks">✓ Checks <span id="checks-badge" class="mini-badge">0/0</span></button>
+                  <button class="out-tab" data-out="console">🖥 Console <span id="console-badge" class="mini-badge">0</span></button>
+                </div>
+                <div class="output-body">
+                  <div id="out-checks" class="out-pane active"></div>
+                  <div id="out-console" class="out-pane"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MCP AI Tutor Modal -->
+  <div id="modal-mcp" class="modal hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>🤖 Connect AI Agent via MCP</h3>
+        <button class="icon-btn-sm modal-close" data-close="modal-mcp">✕</button>
+      </div>
+      <div class="modal-body mcp-body">
+        <p class="mcp-intro">
+          Connect <strong>Claude Desktop</strong>, <strong>Claude Code</strong>, <strong>Antigravity</strong>, <strong>OpenCode</strong>, or <strong>Codex</strong> so your AI tutor can see the exact lesson you are studying, the C# code you are writing, and your compiler/test results in real time.
+        </p>
+
+        <div class="mcp-status-card">
+          <div>
+            <div class="mcp-status-title">
+              <span class="engine-dot ready" id="mcp-sync-dot"></span>
+              <span id="mcp-sync-label">Live Context Sharing Enabled</span>
+            </div>
+            <div class="muted" id="mcp-live-path">Live state: %APPDATA%\UnityQuest\live_state.json</div>
+          </div>
+          <label class="mcp-toggle">
+            <input id="chk-mcp-enabled" type="checkbox" checked />
+            <span>Share Live State</span>
+          </label>
+        </div>
+
+        <div class="mcp-tabs" id="mcp-client-tabs">
+          <button class="mcp-tab active" data-client="claude_desktop">Claude Desktop</button>
+          <button class="mcp-tab" data-client="claude_code">Claude Code</button>
+          <button class="mcp-tab" data-client="antigravity">Antigravity</button>
+          <button class="mcp-tab" data-client="opencode">OpenCode</button>
+          <button class="mcp-tab" data-client="codex">Codex</button>
+        </div>
+
+        <div class="mcp-config-box">
+          <div class="mcp-config-head">
+            <span id="mcp-config-hint">Paste into %APPDATA%\Claude\claude_desktop_config.json</span>
+            <button id="btn-copy-mcp" class="btn btn-primary btn-xs">Copy Config</button>
+          </div>
+          <pre id="mcp-config-pre" class="mcp-config-pre"></pre>
+        </div>
+
+        <div class="mcp-tools-info">
+          <div class="mcp-tools-title">Exposed MCP Tools &amp; Prompts</div>
+          <div class="mcp-tool-chips">
+            <span class="mcp-chip"><code>get_current_learning_context</code></span>
+            <span class="mcp-chip"><code>get_current_code</code></span>
+            <span class="mcp-chip"><code>get_last_run_result</code></span>
+            <span class="mcp-chip"><code>get_learning_progress</code></span>
+            <span class="mcp-chip">Prompt: <code>explain_my_code</code></span>
+            <span class="mcp-chip">Prompt: <code>debug_my_unity_error</code></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Glossary Modal -->
+  <div id="modal-glossary" class="modal hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>📖 C# &amp; Unity Game Dev Glossary</h3>
+        <button class="icon-btn-sm modal-close" data-close="modal-glossary">✕</button>
+      </div>
+      <div class="modal-body">
+        <input id="glossary-search" class="search-input" type="text" placeholder="Search concepts (e.g., MonoBehaviour, Vector2, Coroutine, ScriptableObject)..." />
+        <div id="glossary-list" class="glossary-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="modal-settings" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>⚙ Preferences</h3>
+        <button class="icon-btn-sm modal-close" data-close="modal-settings">✕</button>
+      </div>
+      <div class="modal-body settings-body">
+        <label class="setting-row">
+          <span>Editor Font Size (<span id="lbl-font-size">14</span>px)</span>
+          <input id="range-font-size" type="range" min="12" max="20" value="14" />
+        </label>
+        <label class="setting-row">
+          <span>UI Feedback Sounds</span>
+          <input id="chk-sound" type="checkbox" checked />
+        </label>
+        <div class="setting-divider"></div>
+        <div class="setting-row">
+          <div>
+            <strong>Reset All Progress</strong>
+            <div class="muted">Clears completed lessons, XP, and saved practice code.</div>
+          </div>
+          <button id="btn-reset-all" class="btn btn-danger btn-sm">Reset Progress</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="curriculum.js"></script>
+  <script src="editor.js"></script>
+  <script src="viewport.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

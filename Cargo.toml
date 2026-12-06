@@ -1,0 +1,20 @@
+[package]
+name = "unity_quest"
+version = "0.1.0"
+edition = "2021"
+description = "Interactive A-to-Z C# & Unity Game Development learning desktop app built with Rust"
+license = "MIT"
+
+[[bin]]
+name = "unity_quest"
+path = "src/main.rs"
+
+[[bin]]
+name = "unity_quest_mcp"
+path = "src/bin/unity_quest_mcp.rs"
+
+[dependencies]
+tao = "0.38.0"
+wry = "0.58.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

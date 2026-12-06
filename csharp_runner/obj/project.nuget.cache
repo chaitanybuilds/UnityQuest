@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "P7iFgcvXicc=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\chait\\Documents\\UnityQuest\\csharp_runner\\UnityQuest.Runner.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\chait\\.nuget\\packages\\microsoft.codeanalysis.analyzers\\3.11.0\\microsoft.codeanalysis.analyzers.3.11.0.nupkg.sha512",
+    "C:\\Users\\chait\\.nuget\\packages\\microsoft.codeanalysis.common\\4.13.0\\microsoft.codeanalysis.common.4.13.0.nupkg.sha512",
+    "C:\\Users\\chait\\.nuget\\packages\\microsoft.codeanalysis.csharp\\4.13.0\\microsoft.codeanalysis.csharp.4.13.0.nupkg.sha512"
+  ],
+  "logs": []
+}
